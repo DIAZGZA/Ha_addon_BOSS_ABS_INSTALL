@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3
+- La pestana **Configuracion** ahora muestra los **titulos de seccion en espanol**
+  (Zonas, Particiones, Sistema, Comunicaciones, Usuarios, Temporizadores...) y
+  traduce los nombres de campo mas habituales (el nombre tecnico original del
+  panel se muestra en gris entre parentesis). El buscador funciona en espanol e
+  ingles. (Los valores ya estaban en el idioma del panel.)
+
 ## 0.2.2
 - **Mantenimiento** (pestana Estado): botones para **borrar la memoria de
   eventos/alarmas** del panel, y tambien **fallos** y **tampers** (ITv2

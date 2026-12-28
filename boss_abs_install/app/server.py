@@ -408,6 +408,32 @@ PANEL_HTML = """<!DOCTYPE html>
 
 <script>
 let ARM=true, CFG=null, LOGS=[];
+const CAT_ES={
+ Zone:'Zonas',Partition:'Particiones',User:'Usuarios',PGM:'Salidas PGM',System:'Sistema',
+ Communications:'Comunicaciones',Keypad:'Teclados',WirelessModule:'Módulo inalámbrico',
+ EventSch:'Programación horaria',VoiceDialer:'Marcador de voz',SMSDialer:'Marcador SMS',
+ KeyReader:'Lectores de proximidad',EventsAndActions:'Eventos y acciones',IPModule:'Módulo IP',
+ GSMModule:'Módulo GSM',Email:'Correos electrónicos',EventBuffer:'Memoria de eventos',
+ DLS:'Programación (DLS)',Function:'Funciones',PowerStation:'Fuente de alimentación',
+ ExpIn:'Expansores de entradas',ExpOut:'Expansores de salidas',Temp:'Temporal',
+ Timer:'Temporizadores',Status:'Estado',WirelessKey:'Mandos inalámbricos',
+ ZoneExpander:'Expansor de zonas',Camera:'Cámaras',Keypad2:'Teclados',SerialOutput:'Salida serie',
+ AccessControl:'Control de acceso',UserProfile:'Perfiles de usuario',TimerEvent:'Eventos de temporizador'
+};
+const TYPE_ES={
+ Label:'Etiqueta',Description:'Descripción',ArmingMode:'Modo de armado',ZoneType:'Tipo de zona',
+ Window:'Ventana',WirelessDevice:'Dispositivo inalámbrico',KeyLabel:'Etiqueta de llave',
+ LanguageSelection:'Idioma',AccessCode:'Código de acceso',CardNumber:'Nº de tarjeta',
+ PhoneNumber:'Nº de teléfono',AccountCode:'Código de cuenta',StaticIPAddress:'Dirección IP',
+ StaticDNSServerAddress:'Servidor DNS',DefaultGateway:'Puerta de enlace',SubnetMask:'Máscara de subred',
+ FirmwareVersion:'Versión de firmware',EntryDelay:'Retardo de entrada',ExitDelay:'Retardo de salida',
+ BellTime:'Tiempo de sirena',Partition:'Partición',Enabled:'Habilitado',Enable:'Habilitar',
+ Bypass:'Anulación',ChimeEnable:'Timbre',InputNumber:'Nº de entrada',OutputType:'Tipo de salida',
+ ActivateOutput:'Activar salida',DeactivateOutput:'Desactivar salida',SuperKey1Macro:'Macro tecla 1',
+ TimeTableTitle:'Tabla horaria',RFJamType:'Detección de inhibición RF'
+};
+function catEs(c){return CAT_ES[c]||c;}
+function typeEs(t){return TYPE_ES[t]||t;}
 function t(txt,cls){return '<span class="tag '+cls+'">'+txt+'</span>';}
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
 async function post(u,b){await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});setTimeout(tick,400);}
@@ -515,15 +541,17 @@ function renderConfig(){
  for(const cn of names){
    let rows='';
    for(const e of cats[cn]){
-     const hay=(e.type+' '+e.value).toLowerCase().includes(q);
+     const hay=(e.type+' '+typeEs(e.type)+' '+catEs(cn)+' '+e.value).toLowerCase().includes(q);
      if(q&&!hay) continue;
      const ix=(e.ti!=null?e.ti:e.i);
-     rows+='<tr><td class="k">'+esc(e.type)+(e.sensitive?'<span class="lock">🔒</span>':'')
+     const tlabel=typeEs(e.type);
+     const torig=(tlabel!==e.type)?' <span style="color:#5a6276">('+esc(e.type)+')</span>':'';
+     rows+='<tr><td class="k">'+esc(tlabel)+torig+(e.sensitive?'<span class="lock">🔒</span>':'')
        +'</td><td class="ix">'+esc(ix!=null?ix:'')+'</td><td class="v">'+esc(e.value)+'</td></tr>';
    }
    if(!rows) continue;
    const n=cats[cn].length;
-   html+='<details'+(q?' open':'')+'><summary><b>'+esc(cn)+'</b> · '+n+'</summary>'
+   html+='<details'+(q?' open':'')+'><summary><b>'+esc(catEs(cn))+'</b> · '+n+'</summary>'
      +'<table>'+rows+'</table></details>';
  }
  body.innerHTML=html||'<div class="note">Sin coincidencias.</div>';
