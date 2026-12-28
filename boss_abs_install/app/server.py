@@ -18,6 +18,7 @@ from aiohttp import web
 sys.path.insert(0, os.path.dirname(__file__))
 from itv2.client import AbsolutaClient, ITv2Error  # noqa: E402
 from itv2.const import ArmMode, UserActivity  # noqa: E402
+from itv2.troubles import describe_trouble  # noqa: E402
 
 LOG = logging.getLogger("boss_abs_install")
 
@@ -137,10 +138,18 @@ def build_state(c: AbsolutaClient) -> dict:
             "low_battery": zs.low_battery,
             "bypassed": zs.bypassed,
         }
+    troubles = []
+    for (devt, trt, num), status in (getattr(c, "active_troubles", {}) or {}).items():
+        try:
+            name = describe_trouble(devt, trt, num, False)
+        except Exception:  # noqa: BLE001
+            name = f"0x{devt:02X}/0x{trt:02X}/{num}"
+        troubles.append({"name": name, "status": status})
     info = c.info
     return {
         "connected": c.connected,
         "stage": c.stage,
+        "troubles": troubles,
         "host": c.host,
         "port": c.port,
         "arming_enabled": CONF["arming_enabled"],
@@ -402,13 +411,16 @@ PANEL_HTML = """<!DOCTYPE html>
 </header>
 
 <div class="wrap" id="view-state">
+ <h2>Avisos del panel</h2><div id="troubles"><span class="sub">—</span></div>
  <h2>Particiones</h2><div class="grid" id="parts"></div>
  <h2>Zonas</h2><div class="grid" id="zones"></div>
  <h2>Mantenimiento</h2>
+ <div class="sub" style="margin-bottom:6px">Borra los avisos en memoria (fallos/tampers/alarmas) que impiden armar. Requiere estar conectado a la central.</div>
  <div>
-  <button class="warn" onclick="clearAction('alarm_memory','Borrar la memoria de eventos/alarmas del panel?')">Borrar memoria de eventos</button>
-  <button class="warn" onclick="clearAction('faults','Borrar los fallos memorizados?')">Borrar fallos</button>
-  <button class="warn" onclick="clearAction('tampers','Borrar los tampers memorizados?')">Borrar tampers</button>
+  <button class="warn" onclick="clearAction('all','Borrar TODOS los avisos del panel (fallos, tampers y memoria de alarmas)?')">Borrar todos los avisos</button>
+  <button class="d" onclick="clearAction('faults','Borrar los fallos memorizados?')">Borrar fallos</button>
+  <button class="d" onclick="clearAction('tampers','Borrar los tampers memorizados?')">Borrar tampers</button>
+  <button class="d" onclick="clearAction('alarm_memory','Borrar la memoria de alarmas?')">Borrar memoria de alarmas</button>
  </div>
 </div>
 
@@ -546,6 +558,11 @@ async function tick(){
    if(z.low_battery)tags+=t('batería','al');
    Z.innerHTML += '<div class="card"><b>'+z.id+'. '+esc(z.label)+'</b><div>'+tags+'</div></div>';
  }
+ const T=document.getElementById('troubles');
+ const tr=s.troubles||[];
+ T.innerHTML = tr.length
+   ? tr.map(x=>'<span class="tag al">'+esc(x.name)+(x.status==='memory'?' (memoria)':'')+'</span>').join(' ')
+   : '<span class="sub">Sin avisos activos.</span>';
 }
 async function loadConfig(){
  const rev=document.getElementById('cfg-reveal').checked?'?reveal=1':'';

@@ -1,5 +1,5 @@
 name: BOSS ABS Install
-version: "0.2.5"
+version: "0.2.6"
 slug: boss_abs_install
 description: >-
   Acceso a una central Bentel Absoluta por IP (ABS-IP, protocolo ITv2): leer

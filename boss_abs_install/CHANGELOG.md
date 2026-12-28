@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.6
+- Nueva seccion **Avisos del panel** (pestana Estado): lista los fallos/tampers activos del panel (los que impiden armar), por nombre.
+- Boton **Borrar todos los avisos** (CLEAR_ALL, como la papelera de la app) ademas de borrar fallos / tampers / memoria de alarmas por separado.
+
 ## 0.2.5
 - **Robustez**: si la central esta apagada, ocupada o no responde, el add-on ya **no se cae**: el panel web (Configuracion, Registros) sigue disponible y la conexion ITv2 se **reintenta sola** en segundo plano (10s..60s).
 
