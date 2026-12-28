@@ -7,6 +7,7 @@ de ha-bentel-absoluta para: conectar, leer estado de zonas y particiones, y
 armar/desarmar. La configuracion de instalador (secciones) se añadira despues.
 """
 import asyncio
+import collections
 import json
 import logging
 import os
@@ -16,9 +17,34 @@ from aiohttp import web
 
 sys.path.insert(0, os.path.dirname(__file__))
 from itv2.client import AbsolutaClient, ITv2Error  # noqa: E402
-from itv2.const import ArmMode  # noqa: E402
+from itv2.const import ArmMode, UserActivity  # noqa: E402
 
 LOG = logging.getLogger("boss_abs_install")
+
+# Buffer en memoria de las ultimas lineas de log, para el visor de "Registros".
+LOG_BUFFER: "collections.deque[str]" = collections.deque(maxlen=1000)
+
+
+class _BufferHandler(logging.Handler):
+    """Guarda cada linea de log formateada en LOG_BUFFER (excepto el acceso HTTP,
+    que inunda el buffer con cada sondeo)."""
+
+    def emit(self, record):
+        try:
+            if record.name == "aiohttp.access":
+                return
+            LOG_BUFFER.append(self.format(record))
+        except Exception:  # noqa: BLE001
+            pass
+
+
+CLEAR_ACTIONS = {
+    "alarm_memory": UserActivity.CLEAR_ALARM_MEMORY,
+    "faults": UserActivity.CLEAR_FAULTS,
+    "tampers": UserActivity.CLEAR_TAMPERS,
+    "call_queue": UserActivity.CLEAR_CALL_QUEUE,
+    "all": UserActivity.CLEAR_ALL,
+}
 
 CONF = {
     "panel_host": os.environ.get("PANEL_HOST", "").strip(),
@@ -76,7 +102,12 @@ def _setup_logging():
         "notice": logging.INFO, "warning": logging.WARNING,
         "error": logging.ERROR, "fatal": logging.CRITICAL,
     }.get(CONF["log_level"], logging.INFO)
-    logging.basicConfig(level=lvl, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    fmt = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+    logging.basicConfig(level=lvl, format=fmt)
+    bh = _BufferHandler()
+    bh.setFormatter(logging.Formatter(fmt))
+    bh.setLevel(lvl)
+    logging.getLogger().addHandler(bh)
 
 
 def build_state(c: AbsolutaClient) -> dict:
@@ -138,8 +169,10 @@ async def api_arm(request):
     mode = ARM_MODES.get(str(data.get("mode", "away")).lower(), ArmMode.AWAY)
     try:
         await request.app["client"].arm(part, mode)
+        LOG.info("Armar particion %s (%s): OK", part, data.get("mode", "away"))
         return web.json_response({"ok": True})
     except ITv2Error as e:
+        LOG.warning("Armar particion %s (%s) rechazado: %s", part, data.get("mode", "away"), e)
         return web.json_response({"error": str(e)}, status=400)
 
 
@@ -150,13 +183,49 @@ async def api_disarm(request):
     part = int(data.get("partition", 0))
     try:
         await request.app["client"].disarm(part)
+        LOG.info("Desarmar particion %s: OK", part)
         return web.json_response({"ok": True})
     except ITv2Error as e:
+        LOG.warning("Desarmar particion %s rechazado: %s", part, e)
         return web.json_response({"error": str(e)}, status=400)
 
 
 async def api_refresh(request):
     request.app["client"].request_refresh()
+    return web.json_response({"ok": True})
+
+
+async def api_clear(request):
+    """Borra en el panel: memoria de alarmas/eventos, fallos, tampers, cola de
+    llamadas o todo (ITv2 UserActivity)."""
+    data = await request.json()
+    action = str(data.get("action", "alarm_memory")).lower()
+    act = CLEAR_ACTIONS.get(action)
+    if act is None:
+        return web.json_response({"error": f"accion desconocida: {action}"}, status=400)
+    try:
+        await request.app["client"].user_activity(int(act))
+        LOG.info("Borrado '%s' enviado al panel.", action)
+        request.app["client"].request_refresh()
+        return web.json_response({"ok": True})
+    except ITv2Error as e:
+        LOG.warning("Borrado '%s' rechazado: %s", action, e)
+        return web.json_response({"error": str(e)}, status=400)
+
+
+async def api_logs(request):
+    try:
+        limit = int(request.query.get("limit", "300"))
+    except ValueError:
+        limit = 300
+    limit = max(1, min(limit, len(LOG_BUFFER) or 1))
+    lines = list(LOG_BUFFER)[-limit:]
+    return web.json_response({"lines": lines, "total": len(LOG_BUFFER)})
+
+
+async def api_logs_clear(request):
+    LOG_BUFFER.clear()
+    LOG.info("Visor de registros limpiado.")
     return web.json_response({"ok": True})
 
 
@@ -247,6 +316,9 @@ def main():
     app.router.add_post("/api/refresh", api_refresh)
     app.router.add_get("/api/config", api_config)
     app.router.add_post("/api/config/upload", api_config_upload)
+    app.router.add_post("/api/clear", api_clear)
+    app.router.add_get("/api/logs", api_logs)
+    app.router.add_post("/api/logs/clear", api_logs_clear)
     app.on_startup.append(on_start)
     app.on_cleanup.append(on_cleanup)
     web.run_app(app, host="0.0.0.0", port=8099)
@@ -288,6 +360,8 @@ PANEL_HTML = """<!DOCTYPE html>
  .lock{color:#c7a94a;font-size:11px;margin-left:5px}
  .note{color:#9aa;font-size:13px;line-height:1.5;background:#151924;border:1px solid #222;border-radius:10px;padding:14px}
  code{background:#0c0f14;border:1px solid #2a2f3a;border-radius:5px;padding:1px 5px;font-size:12px}
+ pre.log{background:#0c0f14;border:1px solid #222;border-radius:10px;padding:12px;font-size:12px;line-height:1.45;white-space:pre-wrap;word-break:break-word;max-height:68vh;overflow:auto;margin:0;color:#cdd}
+ button.warn{background:#8a5a1a}
 </style></head>
 <body>
 <header>
@@ -295,6 +369,7 @@ PANEL_HTML = """<!DOCTYPE html>
  <nav>
   <button id="tab-state" class="active" onclick="show('state')">Estado</button>
   <button id="tab-config" onclick="show('config')">Configuración</button>
+  <button id="tab-logs" onclick="show('logs')">Registros</button>
   <button class="d" onclick="refresh()">Actualizar</button>
  </nav>
 </header>
@@ -302,6 +377,12 @@ PANEL_HTML = """<!DOCTYPE html>
 <div class="wrap" id="view-state">
  <h2>Particiones</h2><div class="grid" id="parts"></div>
  <h2>Zonas</h2><div class="grid" id="zones"></div>
+ <h2>Mantenimiento</h2>
+ <div>
+  <button class="warn" onclick="clearAction('alarm_memory','Borrar la memoria de eventos/alarmas del panel?')">Borrar memoria de eventos</button>
+  <button class="warn" onclick="clearAction('faults','Borrar los fallos memorizados?')">Borrar fallos</button>
+  <button class="warn" onclick="clearAction('tampers','Borrar los tampers memorizados?')">Borrar tampers</button>
+ </div>
 </div>
 
 <div class="wrap hidden" id="view-config">
@@ -315,8 +396,18 @@ PANEL_HTML = """<!DOCTYPE html>
  <div id="cfg-body"></div>
 </div>
 
+<div class="wrap hidden" id="view-logs">
+ <div class="toolbar">
+  <input type="search" id="log-q" placeholder="Filtrar líneas…" oninput="renderLogs()">
+  <label class="chk"><input type="checkbox" id="log-auto" checked> Auto-refresco</label>
+  <button class="d" onclick="loadLogs()">Actualizar</button>
+  <button class="warn" onclick="clearLogs()">Limpiar</button>
+ </div>
+ <pre class="log" id="log-body">—</pre>
+</div>
+
 <script>
-let ARM=true, CFG=null;
+let ARM=true, CFG=null, LOGS=[];
 function t(txt,cls){return '<span class="tag '+cls+'">'+txt+'</span>';}
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
 async function post(u,b){await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});setTimeout(tick,400);}
@@ -324,11 +415,38 @@ function refresh(){post('api/refresh');}
 function arm(p,m){post('api/arm',{partition:p,mode:m});}
 function disarm(p){post('api/disarm',{partition:p});}
 function show(v){
- document.getElementById('view-state').classList.toggle('hidden',v!=='state');
- document.getElementById('view-config').classList.toggle('hidden',v!=='config');
- document.getElementById('tab-state').classList.toggle('active',v==='state');
- document.getElementById('tab-config').classList.toggle('active',v==='config');
+ for(const n of ['state','config','logs']){
+   document.getElementById('view-'+n).classList.toggle('hidden',v!==n);
+   document.getElementById('tab-'+n).classList.toggle('active',v===n);
+ }
  if(v==='config' && CFG===null) loadConfig();
+ if(v==='logs') loadLogs();
+}
+async function clearAction(action,msg){
+ if(!confirm(msg||'¿Confirmar?')) return;
+ try{
+   const r=await fetch('api/clear',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});
+   const d=await r.json();
+   if(!d.ok) alert('Rechazado: '+(d.error||'?'));
+ }catch(e){ alert('Error: '+e); }
+ setTimeout(tick,500);
+}
+async function loadLogs(){
+ try{ const d=await (await fetch('api/logs?limit=1000')).json(); LOGS=d.lines||[]; }catch(e){ return; }
+ renderLogs();
+}
+function renderLogs(){
+ const q=(document.getElementById('log-q').value||'').toLowerCase();
+ const el=document.getElementById('log-body');
+ const near=el.scrollHeight-el.scrollTop-el.clientHeight<40;
+ const lines=q?LOGS.filter(l=>l.toLowerCase().includes(q)):LOGS;
+ el.textContent=lines.length?lines.join('\\n'):'(sin registros)';
+ if(near) el.scrollTop=el.scrollHeight;
+}
+async function clearLogs(){
+ if(!confirm('¿Limpiar el visor de registros?')) return;
+ try{ await fetch('api/logs/clear',{method:'POST'}); }catch(e){}
+ loadLogs();
 }
 async function tick(){
  let s; try{ s=await (await fetch('api/state')).json(); }catch(e){return;}
@@ -411,6 +529,9 @@ function renderConfig(){
  body.innerHTML=html||'<div class="note">Sin coincidencias.</div>';
 }
 setInterval(tick,2000); tick();
+setInterval(function(){
+ if(!document.getElementById('view-logs').classList.contains('hidden') && document.getElementById('log-auto').checked) loadLogs();
+},3000);
 </script>
 </body></html>"""
 

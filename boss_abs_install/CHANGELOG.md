@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2
+- **Mantenimiento** (pestana Estado): botones para **borrar la memoria de
+  eventos/alarmas** del panel, y tambien **fallos** y **tampers** (ITv2
+  UserActivity CLEAR_*). Con confirmacion. Endpoint `POST /api/clear`.
+- Nueva pestana **Registros**: visor de los logs del add-on para depuracion
+  (auto-refresco, filtro y boton de limpiar). Endpoints `GET /api/logs` y `POST
+  /api/logs/clear`. Se registran los motivos de rechazo al armar/desarmar.
+
 ## 0.2.1
 - Boton **Importar .json** en la pestana Configuracion: sube la instantanea
   `boss_config.json` desde el navegador y la guarda en `/data` (persistente), sin
