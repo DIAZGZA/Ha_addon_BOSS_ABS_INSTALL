@@ -173,7 +173,11 @@ async def api_arm(request):
         return web.json_response({"ok": True})
     except ITv2Error as e:
         LOG.warning("Armar particion %s (%s) rechazado: %s", part, data.get("mode", "away"), e)
-        return web.json_response({"error": str(e)}, status=400)
+        hint = ""
+        if "0x0900" in str(e):
+            hint = (" — posible causa: zonas abiertas o particion no lista. "
+                    "Prueba 'Forzar armado', o cierra/anula las zonas abiertas.")
+        return web.json_response({"error": str(e) + hint}, status=400)
 
 
 async def api_disarm(request):
@@ -438,8 +442,22 @@ function t(txt,cls){return '<span class="tag '+cls+'">'+txt+'</span>';}
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
 async function post(u,b){await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});setTimeout(tick,400);}
 function refresh(){post('api/refresh');}
-function arm(p,m){post('api/arm',{partition:p,mode:m});}
-function disarm(p){post('api/disarm',{partition:p});}
+async function arm(p,m){
+ try{
+   const r=await fetch('api/arm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({partition:p,mode:m})});
+   const d=await r.json().catch(()=>({}));
+   if(d&&d.error) alert('No se pudo armar: '+d.error);
+ }catch(e){ alert('Error: '+e); }
+ setTimeout(tick,400);
+}
+async function disarm(p){
+ try{
+   const r=await fetch('api/disarm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({partition:p})});
+   const d=await r.json().catch(()=>({}));
+   if(d&&d.error) alert('No se pudo desarmar: '+d.error);
+ }catch(e){ alert('Error: '+e); }
+ setTimeout(tick,400);
+}
 function show(v){
  for(const n of ['state','config','logs']){
    document.getElementById('view-'+n).classList.toggle('hidden',v!==n);
@@ -491,7 +509,10 @@ async function tick(){
    let btns = ARM ? ('<div>'
      + '<button onclick="arm('+p.id+',\\'away\\')">Armar AWAY</button>'
      + '<button onclick="arm('+p.id+',\\'stay\\')">Armar STAY</button>'
-     + '<button class=d onclick="disarm('+p.id+')">Desarmar</button></div>') : '';
+     + '<button class=d onclick="disarm('+p.id+')">Desarmar</button>'
+     + '<button class=warn title="Arma aunque haya zonas abiertas (las anula)" onclick="arm('+p.id+',\\'force_away\\')">Forzar AWAY</button>'
+     + '<button class=warn title="Arma parcial aunque haya zonas abiertas" onclick="arm('+p.id+',\\'force_stay\\')">Forzar STAY</button>'
+     + '</div>') : '';
    P.innerHTML += '<div class="card"><b>'+esc(p.label)+'</b><div>'+tags+'</div>'+btns+'</div>';
  }
  const Z=document.getElementById('zones'); Z.innerHTML='';

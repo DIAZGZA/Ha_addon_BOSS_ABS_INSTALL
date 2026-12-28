@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4
+- **Forzar armado**: botones *Forzar AWAY* / *Forzar STAY* en cada particion, para armar aunque haya zonas abiertas (las anula), como la confirmacion de la app.
+- Al armar/desarmar, si el panel rechaza, se muestra el **motivo** en pantalla (y, en el caso tipico 0x0900, una pista: zonas abiertas / particion no lista).
+
 ## 0.2.3
 - La pestana **Configuracion** ahora muestra los **titulos de seccion en espanol**
   (Zonas, Particiones, Sistema, Comunicaciones, Usuarios, Temporizadores...) y
