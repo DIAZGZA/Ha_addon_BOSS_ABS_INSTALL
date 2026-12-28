@@ -189,6 +189,29 @@ async def api_config(request):
     return web.json_response({"available": True, "meta": meta, "categories": cats})
 
 
+async def api_config_upload(request):
+    """Recibe una instantanea boss_config.json (subida desde el panel web) y la
+    guarda en /data (persistente), sin necesidad de /share ni acceso por SSH."""
+    try:
+        raw = await request.read()
+        data = json.loads(raw)
+    except Exception as e:  # noqa: BLE001
+        return web.json_response({"error": f"JSON invalido: {e}"}, status=400)
+    if not isinstance(data, dict) or "categories" not in data:
+        return web.json_response(
+            {"error": "No parece una instantanea de BOSS (falta 'categories')."}, status=400)
+    try:
+        os.makedirs("/data", exist_ok=True)
+        with open("/data/boss_config.json", "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+    except Exception as e:  # noqa: BLE001
+        return web.json_response({"error": f"No pude guardar: {e}"}, status=500)
+    _cfg_cache.update(path=None, mtime=0.0, data=None)  # invalida cache
+    LOG.info("Instantanea importada por el panel web (%s opciones).", data.get("option_count"))
+    return web.json_response({"ok": True, "option_count": data.get("option_count"),
+                              "model": data.get("model")})
+
+
 async def panel_page(request):
     return web.Response(text=PANEL_HTML, content_type="text/html")
 
@@ -216,13 +239,14 @@ async def on_cleanup(app):
 
 def main():
     _setup_logging()
-    app = web.Application()
+    app = web.Application(client_max_size=16 * 1024 * 1024)
     app.router.add_get("/", panel_page)
     app.router.add_get("/api/state", api_state)
     app.router.add_post("/api/arm", api_arm)
     app.router.add_post("/api/disarm", api_disarm)
     app.router.add_post("/api/refresh", api_refresh)
     app.router.add_get("/api/config", api_config)
+    app.router.add_post("/api/config/upload", api_config_upload)
     app.on_startup.append(on_start)
     app.on_cleanup.append(on_cleanup)
     web.run_app(app, host="0.0.0.0", port=8099)
@@ -285,6 +309,8 @@ PANEL_HTML = """<!DOCTYPE html>
  <div class="toolbar">
   <input type="search" id="cfg-q" placeholder="Buscar (tipo o valor)…" oninput="renderConfig()">
   <label class="chk"><input type="checkbox" id="cfg-reveal" onchange="loadConfig()"> Mostrar valores sensibles</label>
+  <input type="file" id="cfg-file" accept="application/json,.json" style="display:none" onchange="uploadCfg(this)">
+  <button class="d" onclick="document.getElementById('cfg-file').click()">Importar .json</button>
  </div>
  <div id="cfg-body"></div>
 </div>
@@ -338,14 +364,26 @@ async function loadConfig(){
  try{ CFG=await (await fetch('api/config'+rev)).json(); }catch(e){ CFG={available:false}; }
  renderConfig();
 }
+async function uploadCfg(inp){
+ const f=inp.files[0]; if(!f){return;}
+ let txt; try{ txt=await f.text(); }catch(e){ alert('No pude leer el fichero'); return; }
+ try{
+   const r=await fetch('api/config/upload',{method:'POST',headers:{'Content-Type':'application/json'},body:txt});
+   const d=await r.json();
+   if(d.ok){ document.getElementById('cfg-reveal').checked=false; loadConfig(); }
+   else{ alert('Error: '+(d.error||'desconocido')); }
+ }catch(e){ alert('Error subiendo: '+e); }
+ inp.value='';
+}
 function renderConfig(){
  const body=document.getElementById('cfg-body'), meta=document.getElementById('cfg-meta');
  if(!CFG||!CFG.available){
    meta.textContent='';
    body.innerHTML='<div class="note"><b>No hay instantánea de configuración.</b><br><br>'
-    +'Genera una en el PC con BOSS instalado:<br>'
+    +'1) Genera una en el PC con BOSS instalado:<br>'
     +'<code>python tools/boss_export.py "ruta\\\\a\\\\dlspronet.db" "NombreCuenta" boss_config.json</code><br><br>'
-    +'y copia <code>boss_config.json</code> a la carpeta <code>/share</code> (o <code>/config</code>) de Home Assistant. '
+    +'2) Pulsa <b>Importar .json</b> (arriba) y elige el <code>boss_config.json</code>. '
+    +'También puedes copiarlo a la carpeta <code>/share</code> de Home Assistant.<br><br>'
     +'Contiene datos sensibles del panel: mantenla privada, no la subas a ningún repositorio.</div>';
    return;
  }

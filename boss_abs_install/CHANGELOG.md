@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+- Boton **Importar .json** en la pestana Configuracion: sube la instantanea
+  `boss_config.json` desde el navegador y la guarda en `/data` (persistente), sin
+  necesidad de copiarla a `/share` ni acceso por SSH. Endpoint `POST
+  /api/config/upload` (limite de subida 16 MiB).
+
 ## 0.2.0
 - Nueva pestana **Configuracion (instalador)**: muestra la configuracion
   completa del panel (zonas, particiones, salidas PGM, teclados, usuarios,
