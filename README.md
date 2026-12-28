@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/DIAZGZA/Ha_addon_BOSS_ABS_INSTALL/main/boss_abs_install/logo.png" alt="BOSS ABS Install for Home Assistant" width="480">
+
 # BOSS ABS Install — Bentel Absoluta para Home Assistant
 
 > [!IMPORTANT]
