@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.5
+- **Robustez**: si la central esta apagada, ocupada o no responde, el add-on ya **no se cae**: el panel web (Configuracion, Registros) sigue disponible y la conexion ITv2 se **reintenta sola** en segundo plano (10s..60s).
+
 ## 0.2.4
 - **Forzar armado**: botones *Forzar AWAY* / *Forzar STAY* en cada particion, para armar aunque haya zonas abiertas (las anula), como la confirmacion de la app.
 - Al armar/desarmar, si el panel rechaza, se muestra el **motivo** en pantalla (y, en el caso tipico 0x0900, una pista: zonas abiertas / particion no lista).

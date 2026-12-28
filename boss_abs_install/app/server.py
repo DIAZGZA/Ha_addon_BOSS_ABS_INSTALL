@@ -289,6 +289,26 @@ async def panel_page(request):
     return web.Response(text=PANEL_HTML, content_type="text/html")
 
 
+async def _connect_loop(c):
+    """Conecta con la central y reintenta sin parar, para que el add-on (y sus
+    vistas de Configuracion/Registros) siga en pie aunque la central este apagada,
+    ocupada o inalcanzable."""
+    delay = 10
+    while True:
+        try:
+            await c.start()
+            LOG.info("Cliente ITv2 conectado -> %s:%s", CONF["panel_host"], CONF["panel_port"])
+            return
+        except Exception as e:  # noqa: BLE001
+            LOG.warning("No pude conectar con la central (%s). Reintento en %ss.", e, delay)
+            try:
+                await c.stop()
+            except Exception:  # noqa: BLE001
+                pass
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 60)
+
+
 async def on_start(app):
     c = AbsolutaClient(
         CONF["panel_host"],
@@ -300,11 +320,14 @@ async def on_start(app):
     if not CONF["panel_host"]:
         LOG.warning("panel_host vacio: configura la IP de la central Absoluta (ABS-IP).")
         return
-    await c.start()
-    LOG.info("Cliente ITv2 iniciado -> %s:%s", CONF["panel_host"], CONF["panel_port"])
+    # No bloquear el arranque del servidor web si la central no responde.
+    app["connect_task"] = asyncio.create_task(_connect_loop(c))
 
 
 async def on_cleanup(app):
+    task = app.get("connect_task")
+    if task:
+        task.cancel()
     c = app.get("client")
     if c:
         await c.stop()
