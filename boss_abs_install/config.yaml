@@ -1,5 +1,5 @@
 name: BOSS ABS Install
-version: "0.2.6"
+version: "0.3.0"
 slug: boss_abs_install
 description: >-
   Acceso a una central Bentel Absoluta por IP (ABS-IP, protocolo ITv2): leer
@@ -29,6 +29,7 @@ options:
   access_code: ""
   poll_seconds: 5
   arming_enabled: true
+  bridge_token: ""
   log_level: info
 schema:
   panel_host: str
@@ -36,4 +37,5 @@ schema:
   access_code: password
   poll_seconds: int(1,60)
   arming_enabled: bool
+  bridge_token: password?
   log_level: list(trace|debug|info|notice|warning|error|fatal)

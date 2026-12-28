@@ -1,5 +1,11 @@
 # BOSS ABS Install — Bentel Absoluta para Home Assistant
 
+> [!IMPORTANT]
+> **Este add-on se ha trasladado al repositorio unificado [DIAZGZA/ha-bentel-absoluta](https://github.com/DIAZGZA/ha-bentel-absoluta)** (junto a la integración Bentel Absoluta y la CRA Receptora), donde además **comparte su sesión ITv2 con la CRA** mediante un *bridge*. Este repositorio queda **archivado**; instala y actualiza desde el repo unificado:
+>
+> [![Instalar BOSS ABS Install](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=0f39764b_boss_abs_install&repository_url=https%3A%2F%2Fgithub.com%2FDIAZGZA%2Fha-bentel-absoluta)
+
+
 Add-on de Home Assistant para acceder a una central **Bentel Absoluta** por IP:
 **conectar, leer zonas/particiones y armar/desarmar** en vivo, y **ver la
 configuracion de instalador** del panel, desde un panel web. Reutiliza el cliente

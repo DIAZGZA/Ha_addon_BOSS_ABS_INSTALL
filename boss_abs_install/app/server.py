@@ -53,6 +53,7 @@ CONF = {
     "access_code": os.environ.get("ACCESS_CODE", ""),
     "poll_seconds": float(os.environ.get("POLL_SECONDS", "5") or 5),
     "arming_enabled": os.environ.get("ARMING_ENABLED", "true").lower() == "true",
+    "bridge_token": os.environ.get("BRIDGE_TOKEN", "").strip(),
     "log_level": os.environ.get("LOG_LEVEL", "info"),
 }
 
@@ -342,9 +343,21 @@ async def on_cleanup(app):
         await c.stop()
 
 
+@web.middleware
+async def _auth_mw(request, handler):
+    """El bridge comparte la unica sesion ITv2 con otros add-ons (p.ej. la CRA).
+    Las llamadas por ingress ya las autentica Supervisor (traen X-Ingress-Path);
+    las llamadas directas de otro add-on deben traer el token del bridge."""
+    if request.path.startswith("/api/") and "X-Ingress-Path" not in request.headers:
+        token = CONF["bridge_token"]
+        if not token or request.headers.get("X-Bridge-Token") != token:
+            return web.json_response({"error": "unauthorized"}, status=401)
+    return await handler(request)
+
+
 def main():
     _setup_logging()
-    app = web.Application(client_max_size=16 * 1024 * 1024)
+    app = web.Application(client_max_size=16 * 1024 * 1024, middlewares=[_auth_mw])
     app.router.add_get("/", panel_page)
     app.router.add_get("/api/state", api_state)
     app.router.add_post("/api/arm", api_arm)

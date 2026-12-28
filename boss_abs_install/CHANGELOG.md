@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+- **Bridge de conexion compartida**: el add-on es el unico dueno de la sesion ITv2 y ahora expone su API (`/api/state`, `/api/arm`, `/api/disarm`, `/api/clear`) a otros add-ons (p.ej. **CRA Receptora**) protegida con `bridge_token`. Asi se comparte UNA sola conexion con la central, sin abrir una segunda sesion.
+- Nueva opcion **bridge_token** (vacia = bridge desactivado; las llamadas por ingress del panel siguen funcionando sin token).
+- **icono y logo** del add-on (base *Absoluta Install* + «for Home Assistant» + DIAZGZA).
+
 ## 0.2.6
 - Nueva seccion **Avisos del panel** (pestana Estado): lista los fallos/tampers activos del panel (los que impiden armar), por nombre.
 - Boton **Borrar todos los avisos** (CLEAR_ALL, como la papelera de la app) ademas de borrar fallos / tampers / memoria de alarmas por separado.

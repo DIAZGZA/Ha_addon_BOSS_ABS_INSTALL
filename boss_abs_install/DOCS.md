@@ -80,3 +80,19 @@ El cliente ITv2 reutiliza el trabajo del proyecto
 
 > Pensado para gestionar tus **propias** centrales. El repositorio no contiene
 > ni distribuye software ni binarios del fabricante.
+
+
+## Bridge: compartir la conexión con otros add-ons
+
+La central Absoluta solo admite **una sesión ITv2** a la vez. Este add-on es el dueño de
+esa sesión y puede **compartirla** con otros add-ons (por ejemplo **CRA Receptora**) a
+través de su API, en vez de que cada uno abra su propia conexión (que chocaría).
+
+- Pon un valor en la opción **`bridge_token`** (una contraseña larga) y reinicia.
+- El otro add-on debe enviar ese mismo token en la cabecera `X-Bridge-Token` para usar la
+  API (`/api/state`, `/api/arm`, `/api/disarm`, `/api/clear`).
+- Con `bridge_token` vacío, el bridge queda **desactivado** (el panel por ingress sigue
+  funcionando sin token).
+
+El panel de la CRA Receptora localiza este add-on solo (por la API del Supervisor); solo
+tienes que poner el **mismo token** en los dos.
