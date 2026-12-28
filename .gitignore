@@ -1,0 +1,9 @@
+# Analisis / ingenieria inversa (nunca al repo)
+*.apk
+*.so
+*.exe
+/reversing/
+/blutter_out/
+__pycache__/
+*.pyc
+.DS_Store
