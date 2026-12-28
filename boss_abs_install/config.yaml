@@ -1,11 +1,10 @@
 name: BOSS ABS Install
-version: "0.1.0"
+version: "0.2.0"
 slug: boss_abs_install
 description: >-
   Acceso a una central Bentel Absoluta por IP (ABS-IP, protocolo ITv2): leer
-  zonas y particiones, y armar/desarmar, desde un panel web (ingress). La
-  configuracion de instalador (secciones del BOSS/DLS) llegara en versiones
-  posteriores.
+  zonas y particiones, armar/desarmar y VER la configuracion de instalador
+  (instantanea exportada de BOSS), desde un panel web (ingress).
 url: https://github.com/DIAZGZA/Ha_addon_BOSS_ABS_INSTALL
 arch:
   - aarch64
@@ -21,6 +20,9 @@ panel_title: ABS Install
 homeassistant_api: true
 hassio_api: false
 host_network: false
+map:
+  - share:ro
+  - config:ro
 options:
   panel_host: ""
   panel_port: 3064

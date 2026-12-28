@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0
+- Nueva pestana **Configuracion (instalador)**: muestra la configuracion
+  completa del panel (zonas, particiones, salidas PGM, teclados, usuarios,
+  sistema, comunicaciones, temporizadores, eventos/acciones...), agrupada por
+  categoria, con buscador.
+- La configuracion se toma de una **instantanea** generada en el PC con BOSS
+  mediante `tools/boss_export.py` (lee la base de datos de BOSS en solo lectura)
+  y copiada a `/share/boss_config.json` (o `/config/boss_config.json`).
+- **Privacidad**: los valores sensibles (codigos/PIN, claves, telefonos, emails,
+  IPs...) se **enmascaran** por defecto en el panel; se pueden revelar con la
+  casilla "Mostrar valores sensibles". La instantanea nunca se sube al repo
+  (esta en `.gitignore`).
+- Nuevo endpoint `GET /api/config` (con `?reveal=1`).
+
+> Nota: esta vista es una **instantanea** exportada de BOSS, no lectura en vivo
+> del panel. La lectura/escritura de secciones en vivo por ITv2 sigue pendiente
+> (ver fase 2).
+
 ## 0.1.0
 - Primera version funcional (rebanada minima). Reutiliza el cliente **ITv2** de
   `ha-bentel-absoluta` para hablar con la central Bentel Absoluta por **ABS-IP

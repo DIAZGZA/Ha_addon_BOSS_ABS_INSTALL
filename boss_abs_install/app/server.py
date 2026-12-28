@@ -7,6 +7,7 @@ de ha-bentel-absoluta para: conectar, leer estado de zonas y particiones, y
 armar/desarmar. La configuracion de instalador (secciones) se añadira despues.
 """
 import asyncio
+import json
 import logging
 import os
 import sys
@@ -35,6 +36,38 @@ ARM_MODES = {
     "force_away": ArmMode.FORCE_AWAY,
     "force_stay": ArmMode.FORCE_STAY,
 }
+
+
+# --- Instantanea de configuracion de instalador (exportada de BOSS) -----------
+# La genera el usuario con tools/boss_export.py en el PC con BOSS y la deja en
+# una de estas rutas. Contiene datos reales (sensibles): nunca se sube al repo.
+CONFIG_SNAPSHOT_PATHS = [
+    "/share/boss_config.json",
+    "/config/boss_config.json",
+    "/data/boss_config.json",
+]
+MASK = "\u2022\u2022\u2022\u2022\u2022\u2022"
+_cfg_cache = {"path": None, "mtime": 0.0, "data": None}
+
+
+def load_config_snapshot():
+    for p in CONFIG_SNAPSHOT_PATHS:
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        if _cfg_cache["path"] == p and _cfg_cache["mtime"] == st.st_mtime:
+            return _cfg_cache["data"]
+        try:
+            with open(p, encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception as e:  # noqa: BLE001
+            LOG.warning("No pude leer la instantanea %s: %s", p, e)
+            continue
+        _cfg_cache.update(path=p, mtime=st.st_mtime, data=data)
+        LOG.info("Instantanea de configuracion cargada de %s", p)
+        return data
+    return None
 
 
 def _setup_logging():
@@ -127,6 +160,35 @@ async def api_refresh(request):
     return web.json_response({"ok": True})
 
 
+async def api_config(request):
+    """Devuelve la instantanea de configuracion de instalador (si existe).
+
+    Los valores marcados 'sensible' se enmascaran salvo que se pida ?reveal=1
+    (el ingress ya exige autenticacion de Home Assistant)."""
+    data = load_config_snapshot()
+    if not data:
+        return web.json_response({"available": False})
+    reveal = request.query.get("reveal") == "1"
+    cats = {}
+    for cname, items in (data.get("categories") or {}).items():
+        out = []
+        for e in items:
+            val = e.get("value")
+            sens = bool(e.get("sensitive"))
+            if sens and not reveal:
+                val = MASK
+            out.append({
+                "type": e.get("type"), "i": e.get("cat_index"),
+                "ti": e.get("type_index"), "p": e.get("partition"),
+                "value": val, "sensitive": sens,
+            })
+        cats[cname] = out
+    meta = {k: data.get(k) for k in (
+        "account", "model", "device_type", "device_ver",
+        "version_number", "version_date", "exported_utc", "option_count")}
+    return web.json_response({"available": True, "meta": meta, "categories": cats})
+
+
 async def panel_page(request):
     return web.Response(text=PANEL_HTML, content_type="text/html")
 
@@ -160,6 +222,7 @@ def main():
     app.router.add_post("/api/arm", api_arm)
     app.router.add_post("/api/disarm", api_disarm)
     app.router.add_post("/api/refresh", api_refresh)
+    app.router.add_get("/api/config", api_config)
     app.on_startup.append(on_start)
     app.on_cleanup.append(on_cleanup)
     web.run_app(app, host="0.0.0.0", port=8099)
@@ -171,8 +234,11 @@ PANEL_HTML = """<!DOCTYPE html>
 <title>BOSS ABS Install</title>
 <style>
  body{font-family:system-ui,sans-serif;margin:0;background:#0f1115;color:#e6e6e6}
- header{padding:14px 20px;background:#151924;border-bottom:1px solid #222;display:flex;justify-content:space-between;align-items:center}
+ header{padding:14px 20px;background:#151924;border-bottom:1px solid #222;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
  h1{font-size:17px;margin:0} .sub{font-size:12px;color:#9aa}
+ nav{display:flex;gap:6px}
+ nav button{background:#232a38;color:#cdd}
+ nav button.active{background:#2b6cff;color:#fff}
  .wrap{padding:16px;max-width:1000px;margin:0 auto}
  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
  .card{background:#151924;border:1px solid #222;border-radius:12px;padding:12px}
@@ -184,23 +250,60 @@ PANEL_HTML = """<!DOCTYPE html>
  button{background:#2b6cff;color:#fff;border:0;border-radius:8px;padding:6px 10px;margin:3px 3px 0 0;cursor:pointer;font-size:12px}
  button.d{background:#444b5a} button:disabled{opacity:.4;cursor:not-allowed}
  h2{font-size:13px;color:#9aa;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.04em}
+ .hidden{display:none}
+ .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+ input[type=search]{background:#0c0f14;border:1px solid #2a2f3a;color:#e6e6e6;border-radius:8px;padding:7px 10px;min-width:220px}
+ label.chk{font-size:12px;color:#9aa;display:flex;gap:6px;align-items:center;cursor:pointer}
+ details{background:#151924;border:1px solid #222;border-radius:10px;margin:8px 0;padding:4px 12px}
+ details>summary{cursor:pointer;font-size:13px;padding:8px 0;color:#cdd}
+ details>summary b{color:#fff}
+ table{width:100%;border-collapse:collapse;font-size:12.5px}
+ td{padding:4px 8px;border-top:1px solid #1d2230;vertical-align:top}
+ td.k{color:#9aa;white-space:nowrap} td.ix{color:#67708a;text-align:right;width:46px}
+ td.v{color:#e6e6e6;font-family:ui-monospace,Consolas,monospace}
+ .lock{color:#c7a94a;font-size:11px;margin-left:5px}
+ .note{color:#9aa;font-size:13px;line-height:1.5;background:#151924;border:1px solid #222;border-radius:10px;padding:14px}
+ code{background:#0c0f14;border:1px solid #2a2f3a;border-radius:5px;padding:1px 5px;font-size:12px}
 </style></head>
 <body>
 <header>
  <div><h1>BOSS ABS Install</h1><div class="sub" id="sub">conectando…</div></div>
- <button class="d" onclick="refresh()">Actualizar</button>
+ <nav>
+  <button id="tab-state" class="active" onclick="show('state')">Estado</button>
+  <button id="tab-config" onclick="show('config')">Configuración</button>
+  <button class="d" onclick="refresh()">Actualizar</button>
+ </nav>
 </header>
-<div class="wrap">
+
+<div class="wrap" id="view-state">
  <h2>Particiones</h2><div class="grid" id="parts"></div>
  <h2>Zonas</h2><div class="grid" id="zones"></div>
 </div>
+
+<div class="wrap hidden" id="view-config">
+ <div id="cfg-meta" class="sub"></div>
+ <div class="toolbar">
+  <input type="search" id="cfg-q" placeholder="Buscar (tipo o valor)…" oninput="renderConfig()">
+  <label class="chk"><input type="checkbox" id="cfg-reveal" onchange="loadConfig()"> Mostrar valores sensibles</label>
+ </div>
+ <div id="cfg-body"></div>
+</div>
+
 <script>
-let ARM=true;
+let ARM=true, CFG=null;
 function t(txt,cls){return '<span class="tag '+cls+'">'+txt+'</span>';}
+function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
 async function post(u,b){await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});setTimeout(tick,400);}
 function refresh(){post('api/refresh');}
 function arm(p,m){post('api/arm',{partition:p,mode:m});}
 function disarm(p){post('api/disarm',{partition:p});}
+function show(v){
+ document.getElementById('view-state').classList.toggle('hidden',v!=='state');
+ document.getElementById('view-config').classList.toggle('hidden',v!=='config');
+ document.getElementById('tab-state').classList.toggle('active',v==='state');
+ document.getElementById('tab-config').classList.toggle('active',v==='config');
+ if(v==='config' && CFG===null) loadConfig();
+}
 async function tick(){
  let s; try{ s=await (await fetch('api/state')).json(); }catch(e){return;}
  ARM=s.arming_enabled;
@@ -208,7 +311,7 @@ async function tick(){
  document.getElementById('sub').innerHTML =
    (s.connected?'<span class=ok>CONECTADO</span>':'<span class=bad>desconectado ('+s.stage+')</span>')
    + ' · ' + s.host + ':' + s.port
-   + (pz.firmware?(' · fw '+pz.firmware):'') + (s.system_label?(' · '+s.system_label):'');
+   + (pz.firmware?(' · fw '+pz.firmware):'') + (s.system_label?(' · '+esc(s.system_label)):'');
  const P=document.getElementById('parts'); P.innerHTML='';
  for(const k in s.partitions){const p=s.partitions[k];
    let tags=''; tags+=p.armed?t(p.stay?'ARMADO STAY':(p.away?'ARMADO AWAY':'ARMADO'),'on'):t('desarmado','off');
@@ -219,7 +322,7 @@ async function tick(){
      + '<button onclick="arm('+p.id+',\\'away\\')">Armar AWAY</button>'
      + '<button onclick="arm('+p.id+',\\'stay\\')">Armar STAY</button>'
      + '<button class=d onclick="disarm('+p.id+')">Desarmar</button></div>') : '';
-   P.innerHTML += '<div class="card"><b>'+p.label+'</b><div>'+tags+'</div>'+btns+'</div>';
+   P.innerHTML += '<div class="card"><b>'+esc(p.label)+'</b><div>'+tags+'</div>'+btns+'</div>';
  }
  const Z=document.getElementById('zones'); Z.innerHTML='';
  for(const k in s.zones){const z=s.zones[k];
@@ -227,8 +330,47 @@ async function tick(){
    if(z.bypassed)tags+=t('anulada','off'); if(z.alarm)tags+=t('ALARMA','al');
    if(z.tamper)tags+=t('tamper','al'); if(z.fault)tags+=t('fallo','al');
    if(z.low_battery)tags+=t('batería','al');
-   Z.innerHTML += '<div class="card"><b>'+z.id+'. '+z.label+'</b><div>'+tags+'</div></div>';
+   Z.innerHTML += '<div class="card"><b>'+z.id+'. '+esc(z.label)+'</b><div>'+tags+'</div></div>';
  }
+}
+async function loadConfig(){
+ const rev=document.getElementById('cfg-reveal').checked?'?reveal=1':'';
+ try{ CFG=await (await fetch('api/config'+rev)).json(); }catch(e){ CFG={available:false}; }
+ renderConfig();
+}
+function renderConfig(){
+ const body=document.getElementById('cfg-body'), meta=document.getElementById('cfg-meta');
+ if(!CFG||!CFG.available){
+   meta.textContent='';
+   body.innerHTML='<div class="note"><b>No hay instantánea de configuración.</b><br><br>'
+    +'Genera una en el PC con BOSS instalado:<br>'
+    +'<code>python tools/boss_export.py "ruta\\\\a\\\\dlspronet.db" "NombreCuenta" boss_config.json</code><br><br>'
+    +'y copia <code>boss_config.json</code> a la carpeta <code>/share</code> (o <code>/config</code>) de Home Assistant. '
+    +'Contiene datos sensibles del panel: mantenla privada, no la subas a ningún repositorio.</div>';
+   return;
+ }
+ const m=CFG.meta||{};
+ meta.innerHTML='Modelo <b>'+esc(m.model||'?')+'</b> · versión '+esc(m.version_number)
+   +' ('+esc(m.version_date||'')+') · '+esc(m.option_count)+' opciones · exportado '+esc(m.exported_utc||'');
+ const q=(document.getElementById('cfg-q').value||'').toLowerCase();
+ const cats=CFG.categories||{};
+ const names=Object.keys(cats).sort((a,b)=>cats[b].length-cats[a].length);
+ let html='';
+ for(const cn of names){
+   let rows='';
+   for(const e of cats[cn]){
+     const hay=(e.type+' '+e.value).toLowerCase().includes(q);
+     if(q&&!hay) continue;
+     const ix=(e.ti!=null?e.ti:e.i);
+     rows+='<tr><td class="k">'+esc(e.type)+(e.sensitive?'<span class="lock">🔒</span>':'')
+       +'</td><td class="ix">'+esc(ix!=null?ix:'')+'</td><td class="v">'+esc(e.value)+'</td></tr>';
+   }
+   if(!rows) continue;
+   const n=cats[cn].length;
+   html+='<details'+(q?' open':'')+'><summary><b>'+esc(cn)+'</b> · '+n+'</summary>'
+     +'<table>'+rows+'</table></details>';
+ }
+ body.innerHTML=html||'<div class="note">Sin coincidencias.</div>';
 }
 setInterval(tick,2000); tick();
 </script>

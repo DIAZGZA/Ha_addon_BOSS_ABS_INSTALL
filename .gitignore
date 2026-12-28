@@ -7,3 +7,13 @@
 __pycache__/
 *.pyc
 .DS_Store
+
+# Datos sensibles: instantaneas de configuracion y bases de datos de BOSS
+boss_config.json
+*_config.json
+*.db
+*.sqlite
+*.sqlite*
+*.sqlitebk
+*.bcp
+*.vin
